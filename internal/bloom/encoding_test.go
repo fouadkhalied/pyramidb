@@ -1,3 +1,5 @@
+package bloom
+
 import (
 	"testing"
 )
