@@ -113,10 +113,3 @@ func hashes(key []byte) (h1, h2 uint64) {
 	h2 = uint64(uint32(h>>32)) | 1 // odd, so the positions walk through the whole array
 	return h1, h2
 }
-
-
-// Convert Bloom Filter into bytes.
-func (bf *BloomFilter) Marshal() []byte
-
-// Rebuild Bloom Filter from bytes.
-func Unmarshal(data []byte) (*BloomFilter, error)
