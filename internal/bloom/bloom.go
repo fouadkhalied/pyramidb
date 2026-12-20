@@ -74,7 +74,7 @@ func (bf *BloomFilter) MayContain(key []byte) bool {
 	h1, h2 := hashes(key)
 	for i := uint32(0); i < bf.k; i++ {
 		p := (h1 + uint64(i)*h2) % bf.m
-		if bf.bits[p / 64] & (1<< (p % 64)) == 0 {
+		if bf.bits[p/64]&(1<<(p%64)) == 0 {
 			return false
 		}
 	}
