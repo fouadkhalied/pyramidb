@@ -1,4 +1,3 @@
-
 package bloom
 
 import (
@@ -8,9 +7,9 @@ import (
 )
 
 const (
-	magic      uint32 = 0x424C4D31 // "BLM1"
-	headerSize        = 4 + 8 + 4
-	checksumSize      = 4
+	magic        uint32 = 0x424C4D31 // "BLM1"
+	headerSize          = 4 + 8 + 4
+	checksumSize        = 4
 )
 
 // Marshal serializes the Bloom filter with a CRC32 checksum.

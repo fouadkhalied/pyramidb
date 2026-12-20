@@ -93,13 +93,13 @@ func load(f *os.File, path string) (*Table, error) {
 	filterData := make([]byte, ft.FilterLength)
 
 	if err := readAt(f, filterData, int64(ft.FilterOffset)); err != nil {
-    	return nil, err
+		return nil, err
 	}
 
 	// Decode Bloom filter.
 	filter, err := bloom.Unmarshal(filterData)
 	if err != nil {
-    	return nil, ErrCorrupt
+		return nil, ErrCorrupt
 	}
 
 	return &Table{f: f, path: path, footer: ft, index: index, filter: *filter}, nil

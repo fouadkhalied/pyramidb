@@ -114,16 +114,16 @@ func decodeIndex(payload []byte) ([]IndexEntry, error) {
 func (f Footer) encode() []byte {
 	b := make([]byte, 0, footerSize)
 	for _, v := range []uint64{
-    	f.IndexOffset,
-    	f.IndexLength,
-    	f.FilterOffset,
-    	f.FilterLength,
-    	f.HighestSeq,
-    	f.EntryCount,
-    	f.Magic,
+		f.IndexOffset,
+		f.IndexLength,
+		f.FilterOffset,
+		f.FilterLength,
+		f.HighestSeq,
+		f.EntryCount,
+		f.Magic,
 	} {
-    	b = binary.LittleEndian.AppendUint64(b, v)
-	}	
+		b = binary.LittleEndian.AppendUint64(b, v)
+	}
 	return b
 }
 
@@ -131,14 +131,14 @@ func decodeFooter(b []byte) (Footer, error) {
 	if len(b) != footerSize {
 		return Footer{}, ErrCorrupt
 	}
-	f := Footer {
-    	IndexOffset:  binary.LittleEndian.Uint64(b[0:]),
-    	IndexLength:  binary.LittleEndian.Uint64(b[8:]),
-    	FilterOffset: binary.LittleEndian.Uint64(b[16:]),
-   	 	FilterLength: binary.LittleEndian.Uint64(b[24:]),
-    	HighestSeq:   binary.LittleEndian.Uint64(b[32:]),
-    	EntryCount:   binary.LittleEndian.Uint64(b[40:]),
-    	Magic:        binary.LittleEndian.Uint64(b[48:]),
+	f := Footer{
+		IndexOffset:  binary.LittleEndian.Uint64(b[0:]),
+		IndexLength:  binary.LittleEndian.Uint64(b[8:]),
+		FilterOffset: binary.LittleEndian.Uint64(b[16:]),
+		FilterLength: binary.LittleEndian.Uint64(b[24:]),
+		HighestSeq:   binary.LittleEndian.Uint64(b[32:]),
+		EntryCount:   binary.LittleEndian.Uint64(b[40:]),
+		Magic:        binary.LittleEndian.Uint64(b[48:]),
 	}
 	if f.Magic != magic {
 		return Footer{}, ErrCorrupt // not an SSTable, or damaged

@@ -43,11 +43,11 @@ type SSTable struct {
 }
 
 type Footer struct {
-	IndexOffset uint64
-	IndexLength uint64
-	HighestSeq  uint64 // lets Open restore the sequence counter after the log is gone
-	EntryCount  uint64
-	Magic       uint64
+	IndexOffset  uint64
+	IndexLength  uint64
+	HighestSeq   uint64 // lets Open restore the sequence counter after the log is gone
+	EntryCount   uint64
+	Magic        uint64
 	FilterOffset uint64
 	FilterLength uint64
 }
