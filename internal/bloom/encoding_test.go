@@ -1,8 +1,6 @@
 package bloom
 
-import (
-	"testing"
-)
+import "testing"
 
 func TestMarshalUnmarshal(t *testing.T) {
 	original := New(100, 10)
