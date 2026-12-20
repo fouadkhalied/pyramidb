@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"errors"
 	"io"
+	"lsmdb/internal/bloom"
 	"lsmdb/internal/config"
 	"os"
 	"sort"
@@ -18,6 +19,7 @@ type Table struct {
 	path   string
 	footer Footer
 	index  []IndexEntry
+	filter bloom.BloomFilter
 }
 
 // Open validates the footer and the index. Data blocks are checked when they are read.
@@ -85,7 +87,22 @@ func load(f *os.File, path string) (*Table, error) {
 	if next != ft.IndexOffset {
 		return nil, ErrCorrupt
 	}
-	return &Table{f: f, path: path, footer: ft, index: index}, nil
+
+	// Rebuild Bloom filter from bytes
+	// Read Bloom filter bytes from the SSTable.
+	filterData := make([]byte, ft.FilterLength)
+
+	if err := readAt(f, filterData, int64(ft.FilterOffset)); err != nil {
+    	return nil, err
+	}
+
+	// Decode Bloom filter.
+	filter, err := bloom.Unmarshal(filterData)
+	if err != nil {
+    	return nil, ErrCorrupt
+	}
+
+	return &Table{f: f, path: path, footer: ft, index: index, filter: *filter}, nil
 }
 
 // readAt fills buf from off. A short file is ErrCorrupt.
@@ -101,11 +118,14 @@ func readAt(f *os.File, buf []byte, off int64) error {
 }
 
 // Get returns the newest version of userKey with seq <= snap, which may be a tombstone
-// (check Kind). ok is false if this table holds no such version.
 func (t *Table) Get(userKey []byte, snap uint64) (e Entry, ok bool, err error) {
-	// The first entry at or after this target is the newest visible version, if any:
-	// higher sequence numbers sort first, and KindMax is the highest kind.
+	// The first entry at or after this target is the newest visible version
 	target := Make(userKey, snap, config.KindMax)
+
+	// Add bloom filter
+	if !t.filter.MayContain(userKey) {
+		return Entry{}, false, nil
+	}
 
 	// First block whose largest key is >= target. A key's versions can straddle two
 	// blocks, which is why the index stores internal keys and not user keys.
