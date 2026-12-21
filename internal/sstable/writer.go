@@ -7,6 +7,7 @@ import (
 	"path/filepath"
 	"runtime"
 
+	"lsmdb/internal/bloom"
 	"lsmdb/internal/keys"
 )
 
@@ -51,6 +52,16 @@ func (w *Writer) Add(e Entry) error {
 	w.block = appendEntry(w.block, ik, e.Value)
 	w.blockLargest = ik
 	w.lastKey = ik
+
+	// Every user key goes into the filter, whatever its kind. A key that only has a
+	// tombstone here must still pass the filter, or a lookup would skip this table,
+	// miss the tombstone, and return an older value from an older table.
+	// Versions of one key are consecutive, so comparing with the previous one is enough.
+	uk, _, _, _ := keys.Parse(ik) // ik is the writer's own copy, so uk stays valid
+	if w.lastUserKey == nil || !bytes.Equal(uk, w.lastUserKey) {
+		w.filterHashes = append(w.filterHashes, bloom.KeyHash(uk))
+		w.lastUserKey = uk
+	}
 	w.count++
 	if seq > w.highestSeq {
 		w.highestSeq = seq
@@ -89,19 +100,31 @@ func (w *Writer) finish() error {
 			return err
 		}
 	}
+
+	// File order: [data blocks][filter][index][footer]. Each section's offset is
+	// the number of bytes written before it.
+	bf := bloom.New(len(w.filterHashes), bloomBitsPerKey) // sized now that the key count is known
+	for _, h := range w.filterHashes {
+		bf.AddHash(h)
+	}
+	filter := bf.Marshal() // already ends with its own CRC, so a flipped bit is detected on Open
+	filterOffset := w.offset
+	w.offset += uint64(len(filter))
+
 	idx := encodeIndex(w.index)
 	footer := Footer{
-		IndexOffset: w.offset,
-		IndexLength: uint64(len(idx)),
-		HighestSeq:  w.highestSeq,
-		EntryCount:  w.count,
-		Magic:       magic,
+		IndexOffset:  w.offset,
+		IndexLength:  uint64(len(idx)),
+		FilterOffset: filterOffset,
+		FilterLength: uint64(len(filter)),
+		HighestSeq:   w.highestSeq,
+		EntryCount:   w.count,
+		Magic:        magic,
 	}
-	if _, err := w.bw.Write(idx); err != nil {
-		return err
-	}
-	if _, err := w.bw.Write(footer.encode()); err != nil {
-		return err
+	for _, part := range [][]byte{filter, idx, footer.encode()} {
+		if _, err := w.bw.Write(part); err != nil {
+			return err
+		}
 	}
 	if err := w.bw.Flush(); err != nil {
 		return err

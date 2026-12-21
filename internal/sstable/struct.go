@@ -43,11 +43,13 @@ type SSTable struct {
 }
 
 type Footer struct {
-	IndexOffset uint64
-	IndexLength uint64
-	HighestSeq  uint64 // lets Open restore the sequence counter after the log is gone
-	EntryCount  uint64
-	Magic       uint64
+	IndexOffset  uint64
+	IndexLength  uint64
+	FilterOffset uint64
+	FilterLength uint64
+	HighestSeq   uint64 // lets Open restore the sequence counter after the log is gone
+	EntryCount   uint64
+	Magic        uint64
 }
 
 type Block struct {
@@ -70,6 +72,9 @@ type Writer struct {
 	highestSeq uint64
 	lastKey    []byte // previous internal key, to reject unsorted input
 	tmp        string
+
+	filterHashes []uint64 // bloom.KeyHash of each distinct user key, in order (tombstones included)
+	lastUserKey  []byte   // previous user key, so versions of one key are hashed once
 }
 
 func (e Entry) UserKey() []byte   { uk, _, _, _ := keys.Parse(e.Internal.Key); return uk }
