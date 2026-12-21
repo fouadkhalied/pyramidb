@@ -113,3 +113,20 @@ func hashes(key []byte) (h1, h2 uint64) {
 	h2 = uint64(uint32(h>>32)) | 1 // odd, so the positions walk through the whole array
 	return h1, h2
 }
+
+func KeyHash(key []byte) uint64 {
+	h1, h2 := hashes(key)
+	return h1 | h2<<32 // both halves are below 2^32, so nothing is lost
+}
+
+// AddHash inserts a key by its KeyHash.
+func (bf *BloomFilter) AddHash(h uint64) {
+	if bf.m == 0 {
+		return // a zero-value filter holds nothing and MayContain always says "maybe"
+	}
+	h1, h2 := h&0xffffffff, h>>32
+	for i := uint32(0); i < bf.k; i++ {
+		p := (h1 + uint64(i)*h2) % bf.m
+		bf.bits[p/64] |= 1 << (p % 64)
+	}
+}
