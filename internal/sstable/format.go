@@ -8,20 +8,24 @@ import (
 
 // File layout:
 //
-//	[ data block 0 ][ data block 1 ] ... [ index block ][ footer ]
+//	[ data block 0 ][ data block 1 ] ... [ filter block ][ index block ][ footer ]
 //
-// data block  = entry entry ... | 4B crc of the entries
-// entry       = 4B key length | internal key | 4B value length | value
-// index block = (4B key length | largest internal key of a block | 8B offset | 4B length) ... | 4B crc
-// footer      = 5 x uint64: index offset, index length, highest seq, entry count, magic
+// data block   = entry entry ... | 4B crc of the entries
+// entry        = 4B key length | internal key | 4B value length | value
+// filter block = Bloom filter of every USER key in the file (tombstones included); it ends with its own 4B crc
+// index block  = (4B key length | largest internal key of a block | 8B offset | 4B length) ... | 4B crc
+// footer       = 7 x uint64: index offset, index length, filter offset, filter length,
+//
+//	highest seq, entry count, magic
 //
 // Everything is little-endian. An internal key is the user key plus the 8-byte
-// seq/kind trailer made by keys.Make.
+// seq/kind trailer made by Make.
 const (
-	footerSize        = 7 * 8              // five fixed-width uint64 fields
-	magic      uint64 = 0x4C534D5353543031 // "LSMSST01"
-	crcLen            = 4
-	minKeyLen         = 8 // an internal key always holds at least the trailer
+	footerSize             = 7 * 8              // seven fixed-width uint64 fields
+	magic           uint64 = 0x4C534D5353543032 // "LSMSST02": the layout changed, so old files are rejected
+	crcLen                 = 4
+	minKeyLen              = 8  // an internal key always holds at least the trailer
+	bloomBitsPerKey        = 10 // about 0.8% false positives
 )
 
 // ---- entries ----
@@ -114,13 +118,9 @@ func decodeIndex(payload []byte) ([]IndexEntry, error) {
 func (f Footer) encode() []byte {
 	b := make([]byte, 0, footerSize)
 	for _, v := range []uint64{
-		f.IndexOffset,
-		f.IndexLength,
-		f.FilterOffset,
-		f.FilterLength,
-		f.HighestSeq,
-		f.EntryCount,
-		f.Magic,
+		f.IndexOffset, f.IndexLength,
+		f.FilterOffset, f.FilterLength,
+		f.HighestSeq, f.EntryCount, f.Magic,
 	} {
 		b = binary.LittleEndian.AppendUint64(b, v)
 	}

@@ -19,7 +19,7 @@ type Table struct {
 	path   string
 	footer Footer
 	index  []IndexEntry
-	filter bloom.BloomFilter
+	filter *bloom.BloomFilter // every user key in the file; "no" means it is definitely not here
 }
 
 // Open validates the footer and the index. Data blocks are checked when they are read.
@@ -54,9 +54,16 @@ func load(f *os.File, path string) (*Table, error) {
 	if err != nil {
 		return nil, err
 	}
-	// The index must end exactly where the footer begins.
-	if ft.IndexLength < crcLen || ft.IndexLength > size || ft.IndexOffset > size ||
-		ft.IndexOffset+ft.IndexLength != size-footerSize {
+
+	// Layout: [data blocks][filter][index][footer]. Every section must end exactly
+	// where the next one begins, and every length is checked against the file BEFORE
+	// anything is allocated or read, so a damaged footer cannot cause a panic or a
+	// huge allocation.
+	indexEnd := size - footerSize
+	if ft.IndexLength < crcLen || ft.IndexLength > indexEnd || ft.IndexOffset != indexEnd-ft.IndexLength {
+		return nil, ErrCorrupt
+	}
+	if ft.FilterLength < crcLen || ft.FilterLength > ft.IndexOffset || ft.FilterOffset != ft.IndexOffset-ft.FilterLength {
 		return nil, ErrCorrupt
 	}
 
@@ -73,7 +80,7 @@ func load(f *os.File, path string) (*Table, error) {
 		return nil, ErrCorrupt
 	}
 
-	// The blocks must tile the data section exactly, and their largest keys must increase.
+	// The data blocks must tile [0, FilterOffset) exactly, and their largest keys must increase.
 	next := uint64(0)
 	for i, ie := range index {
 		if ie.Length < crcLen || ie.Offset != next {
@@ -84,25 +91,22 @@ func load(f *os.File, path string) (*Table, error) {
 			return nil, ErrCorrupt
 		}
 	}
-	if next != ft.IndexOffset {
+	if next != ft.FilterOffset {
 		return nil, ErrCorrupt
 	}
 
-	// Rebuild Bloom filter from bytes
-	// Read Bloom filter bytes from the SSTable.
-	filterData := make([]byte, ft.FilterLength)
-
-	if err := readAt(f, filterData, int64(ft.FilterOffset)); err != nil {
+	// A damaged filter must fail Open: one flipped bit could turn a "maybe" into a
+	// "no" and hide a key that exists.
+	fraw := make([]byte, ft.FilterLength)
+	if err := readAt(f, fraw, int64(ft.FilterOffset)); err != nil {
 		return nil, err
 	}
-
-	// Decode Bloom filter.
-	filter, err := bloom.Unmarshal(filterData)
+	filter, err := bloom.Unmarshal(fraw) // checks the filter's own CRC and every field
 	if err != nil {
 		return nil, ErrCorrupt
 	}
 
-	return &Table{f: f, path: path, footer: ft, index: index, filter: *filter}, nil
+	return &Table{f: f, path: path, footer: ft, index: index, filter: filter}, nil
 }
 
 // readAt fills buf from off. A short file is ErrCorrupt.
@@ -118,14 +122,17 @@ func readAt(f *os.File, buf []byte, off int64) error {
 }
 
 // Get returns the newest version of userKey with seq <= snap, which may be a tombstone
+// (check Kind). ok is false if this table holds no such version.
 func (t *Table) Get(userKey []byte, snap uint64) (e Entry, ok bool, err error) {
-	// The first entry at or after this target is the newest visible version
-	target := Make(userKey, snap, config.KindMax)
-
-	// Add bloom filter
+	// Ask the filter first, before building anything or touching the disk.
+	// "No" is always right: the key was never added to this table.
 	if !t.filter.MayContain(userKey) {
 		return Entry{}, false, nil
 	}
+
+	// The first entry at or after this target is the newest visible version, if any:
+	// higher sequence numbers sort first, and KindMax is the highest kind.
+	target := Make(userKey, snap, config.KindMax)
 
 	// First block whose largest key is >= target. A key's versions can straddle two
 	// blocks, which is why the index stores internal keys and not user keys.
