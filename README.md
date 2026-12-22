@@ -12,7 +12,7 @@ CI runs `gofmt`, `go vet` and the tests with the race detector on every push.
 | 2. Write-ahead log              | internal/wal                   | done        | Checksummed records, group commit (one fsync per batch), crash recovery with torn-tail trimming |
 | 3. SSTable on-disk format       | internal/sstable               | done | In-memory placeholder with block packing; on-disk format, block index and footer next |
 | 4. Flush & read path            | db, internal/sstable           | done | Memtable freezing and per-memtable WAL rotation done; flusher, SSTable reads and WAL cleanup next |
-| 5. Bloom filters                | internal/bloom                 | in progress | |
+| 5. Bloom filters                | internal/bloom                 |     done    | |
 | 6. Compaction                   | internal/compaction            |             | |
 | 7. Range queries & iterators    | internal/iterator              |             | |
 | 8. Tombstones & deletes         | memtable + sstable + iterator  |             | |
