@@ -3,8 +3,8 @@ package bloom
 import "math"
 
 const (
-	minFPR  = 1e-12  // below this k would exceed maxK anyway and m grows without a useful gain
-	maxFPR  = 0.5    // a filter that is wrong half the time is still a valid filter
+	minFPR  = 1e-12   // below this k would exceed maxK anyway and m grows without a useful gain
+	maxFPR  = 0.5     // a filter that is wrong half the time is still a valid filter
 	maxKeys = 1 << 32 // no real SSTable has more keys; keeps the float arithmetic below in range
 )
 
@@ -24,7 +24,6 @@ const (
 // Out-of-range input is clamped instead of rejected, so Params never panics:
 // n below 1 counts as 1 and above maxKeys as maxKeys; p is forced into
 // [minFPR, maxFPR], and a NaN p counts as minFPR.
-
 
 func Params(n int, p float64) (m uint64, k uint32) {
 	if n < 1 {
